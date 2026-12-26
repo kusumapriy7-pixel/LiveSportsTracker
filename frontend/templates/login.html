@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — LiveScore</title>
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <style>
+    .auth-wrapper {
+      min-height:calc(100vh - var(--nav-height));
+      display:flex; align-items:center; justify-content:center;
+      padding:var(--space-5) var(--space-4);
+    }
+    .auth-card {
+      background:var(--bg-surface);
+      border:1px solid var(--border-color);
+      border-radius:var(--radius-xl);
+      padding:var(--space-6);
+      width:100%; max-width:420px;
+      box-shadow:var(--shadow-lg);
+    }
+    .auth-logo {
+      text-align:center; margin-bottom:var(--space-5);
+    }
+    .auth-logo .dot {
+      display:inline-block; width:12px; height:12px;
+      background:var(--accent); border-radius:50%; margin-right:6px;
+    }
+    .auth-tabs {
+      display:grid; grid-template-columns:1fr 1fr;
+      background:var(--bg-elevated); border-radius:var(--radius-lg);
+      padding:4px; margin-bottom:var(--space-5);
+    }
+    .auth-tab {
+      padding:10px; border:none; border-radius:var(--radius-md);
+      background:none; color:var(--text-muted);
+      font-size:var(--text-sm); font-weight:var(--weight-semi);
+      transition:background var(--transition), color var(--transition);
+    }
+    .auth-tab.active {
+      background:var(--bg-surface); color:var(--text-primary);
+      box-shadow:var(--shadow-sm);
+    }
+    .alert {
+      padding:var(--space-3); border-radius:var(--radius-md);
+      font-size:var(--text-sm); margin-bottom:var(--space-4);
+    }
+    .alert-error   { background:var(--live-dim);   color:var(--live);   border:1px solid var(--live); }
+    .alert-success { background:var(--accent-dim); color:var(--accent); border:1px solid var(--accent); }
+    .password-wrap { position:relative; }
+    .password-wrap .toggle-pw {
+      position:absolute; right:10px; top:50%; transform:translateY(-50%);
+      background:none; border:none; color:var(--text-muted); font-size:var(--text-base);
+    }
+  </style>
+</head>
+<body data-page="login">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="auth-wrapper">
+      <div class="auth-card">
+
+        <div class="auth-logo">
+          <span class="dot"></span>
+          <span style="font-size:var(--text-xl);font-weight:var(--weight-black)">LiveScore</span>
+          <p class="text-muted text-sm" style="margin-top:4px">Your cricket companion</p>
+        </div>
+
+        <!-- Login / Register tabs -->
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" role="tab" id="tab-login"    onclick="showPanel('login')">Login</button>
+          <button class="auth-tab"        role="tab" id="tab-register" onclick="showPanel('register')">Register</button>
+        </div>
+
+        <!-- Alert area -->
+        <div id="alert" class="hidden" role="alert" aria-live="assertive"></div>
+
+        <!-- Login form -->
+        <form id="login-form" onsubmit="doLogin(event)" novalidate>
+          <div class="form-group" style="margin-bottom:var(--space-4)">
+            <label class="form-label" for="login-username">Username or Email</label>
+            <input id="login-username" class="form-input" type="text"
+              placeholder="Enter username or email"
+              autocomplete="username" required>
+          </div>
+          <div class="form-group" style="margin-bottom:var(--space-5)">
+            <label class="form-label" for="login-password">Password</label>
+            <div class="password-wrap">
+              <input id="login-password" class="form-input" type="password"
+                placeholder="Enter password"
+                autocomplete="current-password" required>
+              <button type="button" class="toggle-pw" onclick="togglePw('login-password', this)" aria-label="Show/hide password">👁</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full btn-lg" id="login-btn">
+            Login
+          </button>
+        </form>
+
+        <!-- Register form -->
+        <form id="register-form" class="hidden" onsubmit="doRegister(event)" novalidate>
+          <div class="form-group" style="margin-bottom:var(--space-4)">
+            <label class="form-label" for="reg-username">Username</label>
+            <input id="reg-username" class="form-input" type="text"
+              placeholder="Pick a username (letters, numbers, _)"
+              autocomplete="username" required minlength="3" maxlength="50">
+          </div>
+          <div class="form-group" style="margin-bottom:var(--space-4)">
+            <label class="form-label" for="reg-email">Email</label>
+            <input id="reg-email" class="form-input" type="email"
+              placeholder="your@email.com"
+              autocomplete="email" required>
+          </div>
+          <div class="form-group" style="margin-bottom:var(--space-5)">
+            <label class="form-label" for="reg-password">Password</label>
+            <div class="password-wrap">
+              <input id="reg-password" class="form-input" type="password"
+                placeholder="At least 8 characters"
+                autocomplete="new-password" required minlength="8">
+              <button type="button" class="toggle-pw" onclick="togglePw('reg-password', this)" aria-label="Show/hide password">👁</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full btn-lg" id="register-btn">
+            Create Account
+          </button>
+        </form>
+
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api }              from '/static/js/api.js';
+import { saveSession, isLoggedIn } from '/static/js/auth.js';
+import '/static/js/nav.js';
+
+// Redirect if already logged in
+if (isLoggedIn()) location.href = '/my-teams.html';
+
+window.showPanel = function(panel) {
+  const isLogin = panel === 'login';
+  document.getElementById('login-form')   .classList.toggle('hidden', !isLogin);
+  document.getElementById('register-form').classList.toggle('hidden',  isLogin);
+  document.getElementById('tab-login')   .classList.toggle('active',  isLogin);
+  document.getElementById('tab-register').classList.toggle('active', !isLogin);
+  hideAlert();
+};
+
+window.togglePw = function(id, btn) {
+  const inp = document.getElementById(id);
+  inp.type  = inp.type === 'password' ? 'text' : 'password';
+  btn.textContent = inp.type === 'password' ? '👁' : '🙈';
+};
+
+function showAlert(msg, type = 'error') {
+  const el = document.getElementById('alert');
+  el.className = `alert alert-${type}`;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function hideAlert() {
+  document.getElementById('alert').classList.add('hidden');
+}
+
+function setLoading(btnId, loading, label = '') {
+  const btn = document.getElementById(btnId);
+  btn.disabled = loading;
+  if (loading) { btn.dataset.orig = btn.textContent; btn.textContent = 'Please wait…'; }
+  else          btn.textContent = label || btn.dataset.orig || btn.textContent;
+}
+
+window.doLogin = async function(e) {
+  e.preventDefault();
+  hideAlert();
+  const username = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!username || !password) { showAlert('Please fill in all fields.'); return; }
+
+  setLoading('login-btn', true);
+  try {
+    const data = await api.post('/auth/login', { username, password });
+    saveSession(data.access_token, data.user);
+    showAlert('Login successful! Redirecting…', 'success');
+    setTimeout(() => location.href = '/my-teams.html', 800);
+  } catch (err) {
+    showAlert(err.message || 'Login failed. Check your credentials.');
+  } finally {
+    setLoading('login-btn', false, 'Login');
+  }
+};
+
+window.doRegister = async function(e) {
+  e.preventDefault();
+  hideAlert();
+  const username = document.getElementById('reg-username').value.trim();
+  const email    = document.getElementById('reg-email').value.trim();
+  const password = document.getElementById('reg-password').value;
+
+  if (!username || !email || !password) { showAlert('Please fill in all fields.'); return; }
+  if (password.length < 8) { showAlert('Password must be at least 8 characters.'); return; }
+
+  setLoading('register-btn', true);
+  try {
+    await api.post('/auth/register', { username, email, password });
+    // Auto-login after registration
+    const data = await api.post('/auth/login', { username, password });
+    saveSession(data.access_token, data.user);
+    showAlert('Account created! Redirecting…', 'success');
+    setTimeout(() => location.href = '/my-teams.html', 800);
+  } catch (err) {
+    showAlert(err.message || 'Registration failed. Try a different username or email.');
+  } finally {
+    setLoading('register-btn', false, 'Create Account');
+  }
+};
+</script>
+</body>
+</html>

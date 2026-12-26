@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LiveScore — Live Cricket Scores</title>
+  <meta name="description" content="Live cricket scores, IPL schedules, standings and player stats">
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+</head>
+<body data-page="home">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="container" style="padding-top:var(--space-6)">
+
+      <!-- Hero -->
+      <section style="margin-bottom:var(--space-6)">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)">
+          <div>
+            <h1 style="font-size:var(--text-3xl);font-weight:var(--weight-black);line-height:1.2">
+              Live Cricket <span style="color:var(--accent)">Scores</span>
+            </h1>
+            <p class="text-muted" style="margin-top:var(--space-2)">
+              IPL · International · T20 · ODI · Test
+            </p>
+          </div>
+          <!-- WebSocket connection status -->
+          <div class="ws-status" id="ws-status" aria-live="polite">
+            <span class="dot"></span>Connecting…
+          </div>
+        </div>
+      </section>
+
+      <!-- Live matches -->
+      <section aria-labelledby="live-heading" style="margin-bottom:var(--space-6)">
+        <div class="flex-between mb-4">
+          <h2 id="live-heading" style="font-size:var(--text-xl);font-weight:var(--weight-bold)">
+            <span style="color:var(--live)">●</span> Live Now
+          </h2>
+          <span class="last-updated" id="live-updated" aria-live="polite"></span>
+        </div>
+        <div id="live-container" class="grid-cards" aria-live="polite" aria-label="Live matches">
+          <div class="card card-body skeleton" style="height:140px" aria-hidden="true"></div>
+          <div class="card card-body skeleton" style="height:140px" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- Match schedule -->
+      <section aria-labelledby="matches-heading">
+        <div class="flex-between mb-4" style="flex-wrap:wrap;gap:var(--space-3)">
+          <h2 id="matches-heading" style="font-size:var(--text-xl);font-weight:var(--weight-bold)">Matches</h2>
+          <div class="tabs" role="tablist" aria-label="Match filter">
+            <button class="tab-btn active" role="tab" aria-selected="true"  data-state="all"       onclick="filterMatches(this)">All</button>
+            <button class="tab-btn"        role="tab" aria-selected="false" data-state="scheduled" onclick="filterMatches(this)">Upcoming</button>
+            <button class="tab-btn"        role="tab" aria-selected="false" data-state="completed" onclick="filterMatches(this)">Results</button>
+          </div>
+        </div>
+        <div id="matches-container" class="grid-cards" aria-live="polite" aria-label="Matches">
+          <div class="card card-body skeleton" style="height:140px" aria-hidden="true"></div>
+          <div class="card card-body skeleton" style="height:140px" aria-hidden="true"></div>
+          <div class="card card-body skeleton" style="height:140px" aria-hidden="true"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api }          from '/static/js/api.js';
+import { LiveClient }   from '/static/js/live.js';
+import { matchCardHTML, skeletonCards, emptyState, errorState, timeAgo } from '/static/js/utils.js';
+import '/static/js/nav.js';
+
+// ── WebSocket status ─────────────────────────────────────────────────────────
+function setWsStatus(state) {
+  const el = document.getElementById('ws-status');
+  if (!el) return;
+  el.className = `ws-status ${state}`;
+  const labels = {
+    connected:    '● Live',
+    disconnected: '○ Offline',
+    reconnecting: '◌ Reconnecting…',
+  };
+  el.innerHTML = `<span class="dot"></span>${labels[state] || state}`;
+}
+
+// ── Render live match cards ───────────────────────────────────────────────────
+function renderLive(matches, changedIds = [], timestamp = null) {
+  const el      = document.getElementById('live-container');
+  const updated = document.getElementById('live-updated');
+  if (updated && timestamp) updated.textContent = `Updated ${timeAgo(timestamp)}`;
+  else if (updated)         updated.textContent = 'Updated just now';
+
+  if (!matches.length) {
+    el.innerHTML = emptyState('🏏', 'No live matches', 'Check back during match hours.');
+    return;
+  }
+
+  el.innerHTML = matches.map(m => {
+    let html = matchCardHTML(m);
+    if (changedIds.includes(m.id || m.api_id)) {
+      html = html.replace('class="match-card', 'class="match-card just-updated');
+    }
+    return html;
+  }).join('');
+
+  // Push changed matches to notification bell
+  changedIds.forEach(id => {
+    const m = matches.find(x => (x.id || x.api_id) === id);
+    if (m) window._addNotification?.(m, timestamp || new Date().toISOString());
+  });
+}
+
+// ── REST fallback for initial load ───────────────────────────────────────────
+async function loadLive() {
+  const el = document.getElementById('live-container');
+  try {
+    const data = await api.get('/matches/live');
+    renderLive(data.matches, [], data.last_updated);
+  } catch (err) {
+    el.innerHTML = errorState(err.message, loadLive);
+  }
+}
+
+// ── WebSocket — takes over from REST once connected ──────────────────────────
+const liveClient = new LiveClient();
+liveClient
+  .onStatus(setWsStatus)
+  .onScoreUpdate((matches, changedIds, timestamp) => {
+    renderLive(matches, changedIds, timestamp);
+  });
+liveClient.connect();
+
+// ── Schedule ─────────────────────────────────────────────────────────────────
+async function loadMatches(state = 'all') {
+  const el = document.getElementById('matches-container');
+  el.innerHTML = skeletonCards(3);
+  try {
+    const params = state !== 'all' ? { state } : {};
+    const data   = await api.get('/matches', params);
+    if (!data.matches.length) {
+      el.innerHTML = emptyState('📅', 'No matches', 'Nothing here yet.');
+    } else {
+      el.innerHTML = data.matches.map(matchCardHTML).join('');
+    }
+  } catch (err) {
+    el.innerHTML = errorState(err.message, () => loadMatches(state));
+  }
+}
+
+window.filterMatches = function(btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.remove('active');
+    b.setAttribute('aria-selected', 'false');
+  });
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected', 'true');
+  loadMatches(btn.dataset.state);
+};
+
+// Initial load
+loadLive();
+loadMatches();
+</script>
+</body>
+</html>

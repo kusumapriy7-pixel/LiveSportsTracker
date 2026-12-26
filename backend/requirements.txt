@@ -1,0 +1,30 @@
+# Web framework
+fastapi
+uvicorn[standard]
+
+# Database
+sqlalchemy
+alembic
+psycopg2-binary
+psycopg[binary]
+
+# Environment variables
+python-dotenv
+
+# HTTP client (for calling the cricket API)
+httpx
+
+# Authentication
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+
+# Validation
+pydantic
+pydantic[email]
+pydantic-settings
+
+# Testing
+pytest
+pytest-asyncio
+pytest-cov

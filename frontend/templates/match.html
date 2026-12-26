@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Match Detail — LiveScore</title>
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <style>
+    .scorecard-table { width:100%; border-collapse:collapse; font-size:var(--text-sm); }
+    .scorecard-table th {
+      text-align:left; padding:var(--space-2) var(--space-3);
+      color:var(--text-muted); font-weight:var(--weight-semi);
+      border-bottom:1px solid var(--border-color); font-size:var(--text-xs);
+      text-transform:uppercase; letter-spacing:0.5px;
+    }
+    .scorecard-table td {
+      padding:var(--space-2) var(--space-3);
+      border-bottom:1px solid var(--border-color);
+      color:var(--text-secondary);
+    }
+    .scorecard-table tr:last-child td { border-bottom:none; }
+    .scorecard-table tr:hover td { background:var(--bg-elevated); }
+    .innings-title {
+      font-size:var(--text-lg); font-weight:var(--weight-bold);
+      padding:var(--space-4); border-bottom:1px solid var(--border-color);
+    }
+    .innings-score {
+      font-size:var(--text-2xl); font-weight:var(--weight-black);
+      color:var(--accent);
+    }
+  </style>
+</head>
+<body data-page="match">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="container" style="padding-top:var(--space-6)">
+
+      <!-- Back link -->
+      <a href="/index.html" style="display:inline-flex;align-items:center;gap:4px;color:var(--text-muted);font-size:var(--text-sm);margin-bottom:var(--space-4)">
+        ← Back
+      </a>
+
+      <!-- Match header -->
+      <div id="match-header">
+        <div class="card card-body skeleton" style="height:160px" aria-hidden="true"></div>
+      </div>
+
+      <!-- Tabs: Scorecard / Info -->
+      <div class="tabs mt-4 mb-4" role="tablist">
+        <button class="tab-btn active" role="tab" onclick="showTab('scorecard',this)">Scorecard</button>
+        <button class="tab-btn"        role="tab" onclick="showTab('info',this)">Match Info</button>
+      </div>
+
+      <div id="tab-scorecard" aria-live="polite">
+        <div class="card card-body skeleton" style="height:200px" aria-hidden="true"></div>
+      </div>
+
+      <div id="tab-info" class="hidden">
+        <div class="card card-body" id="match-info-panel"></div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api }              from '/static/js/api.js';
+import { formatMatchTime, timeAgo, teamInitials, errorState } from '/static/js/utils.js';
+import { isLoggedIn }       from '/static/js/auth.js';
+import '/static/js/nav.js';
+
+const params  = new URLSearchParams(location.search);
+const matchId = params.get('id');
+
+window.showTab = function(name, btn) {
+  ['scorecard','info'].forEach(t => {
+    document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== name);
+  });
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+};
+
+function teamLogo(team) {
+  if (!team) return '<div class="team-logo"></div>';
+  const abbr = team.short_name || teamInitials(team.name || '');
+  return team.logo_url
+    ? `<div class="team-logo"><img src="${team.logo_url}" alt="${team.name}"></div>`
+    : `<div class="team-logo">${abbr}</div>`;
+}
+
+function renderHeader(match) {
+  const state  = match.match_state || 'scheduled';
+  const badge  = state === 'live'
+    ? `<span class="status-badge live">● LIVE</span>`
+    : state === 'completed'
+      ? `<span class="status-badge completed">✓ Completed</span>`
+      : `<span class="status-badge scheduled">◷ Upcoming</span>`;
+
+  const scores = match.score_data?.score || [];
+  const scoreFor = (teamName) => {
+    const s = scores.find(s => s.inning?.toLowerCase().includes(teamName?.toLowerCase()?.split(' ')[0] || ''));
+    return s ? `<div class="innings-score">${s.r}/${s.w}</div><div class="text-muted text-xs">(${s.o} ov)</div>` : '';
+  };
+
+  document.getElementById('match-header').innerHTML = `
+    <div class="card">
+      <div style="padding:var(--space-4);border-bottom:1px solid var(--border-color)">
+        <div class="flex-between" style="flex-wrap:wrap;gap:var(--space-2)">
+          <span class="match-type-badge">${(match.match_type || 'cricket').toUpperCase()}</span>
+          ${badge}
+          <span class="last-updated">Updated ${timeAgo(match.last_synced_at)}</span>
+        </div>
+        <h1 style="font-size:var(--text-xl);font-weight:var(--weight-bold);margin-top:var(--space-3)">${match.name}</h1>
+        ${match.venue ? `<p class="text-muted text-sm" style="margin-top:4px">📍 ${match.venue}</p>` : ''}
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:var(--space-5);gap:var(--space-4)">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:var(--space-2)">
+          ${teamLogo(match.team1)}
+          <div class="font-semi text-sm">${match.team1?.name || 'TBA'}</div>
+          ${scoreFor(match.team1?.name)}
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:var(--text-2xl);color:var(--text-muted);font-weight:var(--weight-black)">VS</div>
+          ${match.status ? `<div class="text-xs text-muted" style="max-width:120px;margin-top:4px">${match.status}</div>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:var(--space-2)">
+          ${teamLogo(match.team2)}
+          <div class="font-semi text-sm">${match.team2?.name || 'TBA'}</div>
+          ${scoreFor(match.team2?.name)}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderScorecard(match) {
+  const data   = match.score_data;
+  const inns   = data?.scorecard || data?.score || [];
+  const el     = document.getElementById('tab-scorecard');
+
+  if (!inns.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🏏</div><h3>Scorecard not yet available</h3><p>Check back once the match starts.</p></div>`;
+    return;
+  }
+
+  el.innerHTML = inns.map(inn => `
+    <div class="card" style="margin-bottom:var(--space-4)">
+      <div class="innings-title">${inn.inning || 'Innings'}</div>
+      ${inn.batting?.length ? `
+        <div style="overflow-x:auto">
+          <table class="scorecard-table" aria-label="${inn.inning} batting">
+            <thead><tr>
+              <th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th><th>Dismissal</th>
+            </tr></thead>
+            <tbody>
+              ${(inn.batting || []).map(b => `<tr>
+                <td class="font-semi">${b.batsman || b.name || '-'}</td>
+                <td class="text-accent font-bold">${b.r ?? '-'}</td>
+                <td>${b.b ?? '-'}</td>
+                <td>${b['4s'] ?? '-'}</td>
+                <td>${b['6s'] ?? '-'}</td>
+                <td>${b.sr ?? '-'}</td>
+                <td class="text-muted">${b.dismissal || 'not out'}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
+      ${inn.bowling?.length ? `
+        <div style="overflow-x:auto;border-top:1px solid var(--border-color)">
+          <table class="scorecard-table" aria-label="${inn.inning} bowling">
+            <thead><tr>
+              <th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th>
+            </tr></thead>
+            <tbody>
+              ${(inn.bowling || []).map(b => `<tr>
+                <td class="font-semi">${b.bowler || b.name || '-'}</td>
+                <td>${b.o ?? '-'}</td>
+                <td>${b.m ?? '-'}</td>
+                <td>${b.r ?? '-'}</td>
+                <td class="text-accent font-bold">${b.w ?? '-'}</td>
+                <td>${b.eco ?? '-'}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
+    </div>
+  `).join('');
+}
+
+function renderInfo(match) {
+  document.getElementById('match-info-panel').innerHTML = `
+    <dl style="display:grid;grid-template-columns:auto 1fr;gap:var(--space-2) var(--space-5);font-size:var(--text-sm)">
+      <dt class="text-muted">Format</dt><dd>${match.match_type?.toUpperCase() || '—'}</dd>
+      <dt class="text-muted">Venue</dt><dd>${match.venue || '—'}</dd>
+      <dt class="text-muted">Date</dt><dd>${formatMatchTime(match.date_time_gmt)}</dd>
+      <dt class="text-muted">Status</dt><dd>${match.status || '—'}</dd>
+    </dl>
+  `;
+}
+
+async function load() {
+  if (!matchId) {
+    document.getElementById('match-header').innerHTML = errorState('No match ID specified.');
+    return;
+  }
+
+  try {
+    const match = await api.get(`/matches/${matchId}`);
+    document.title = `${match.name} — LiveScore`;
+    renderHeader(match);
+    renderScorecard(match);
+    renderInfo(match);
+
+    // If live, connect via WebSocket for real-time updates
+    if (match.match_state === 'live') {
+      const { LiveClient } = await import('/static/js/live.js');
+      const client = new LiveClient(matchId);
+      client
+        .onStatus(state => {
+          const el = document.getElementById('live-updated');
+          if (el && state === 'connected') el.textContent += ' · Live';
+        })
+        .onScoreUpdate(async (matches, changedIds) => {
+          if (changedIds.includes(matchId)) {
+            // Re-fetch the full scorecard when this match changes
+            try {
+              const updated = await api.get(`/matches/${matchId}`);
+              renderHeader(updated);
+              renderScorecard(updated);
+            } catch (_) {}
+          }
+        });
+      client.connect();
+    }
+  } catch (err) {
+    document.getElementById('match-header').innerHTML = errorState(err.message);
+    document.getElementById('tab-scorecard').innerHTML = '';
+  }
+}
+
+load();
+</script>
+</body>
+</html>

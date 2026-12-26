@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Schedule — LiveScore</title>
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+</head>
+<body data-page="schedule">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="container" style="padding-top:var(--space-6)">
+
+      <div class="page-header">
+        <h1 class="page-title">Match Schedule</h1>
+        <p class="page-subtitle">Upcoming and recent cricket matches</p>
+      </div>
+
+      <!-- Filters -->
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-5)">
+        <div class="tabs" role="tablist" aria-label="Match filter">
+          <button class="tab-btn active" role="tab" data-state="all"       onclick="filter(this)">All</button>
+          <button class="tab-btn"        role="tab" data-state="live"      onclick="filter(this)">Live</button>
+          <button class="tab-btn"        role="tab" data-state="scheduled" onclick="filter(this)">Upcoming</button>
+          <button class="tab-btn"        role="tab" data-state="completed" onclick="filter(this)">Results</button>
+        </div>
+        <input type="search" id="search-input" class="form-input" placeholder="Filter by team…"
+          style="max-width:220px" oninput="filterByName(this.value)" aria-label="Filter matches by team name">
+      </div>
+
+      <div id="schedule-container" class="grid-cards" aria-live="polite" aria-label="Scheduled matches"></div>
+
+      <div style="text-align:center;margin-top:var(--space-5)">
+        <button id="load-more" class="btn btn-secondary" onclick="loadMore()" style="display:none">Load more</button>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api }              from '/static/js/api.js';
+import { matchCardHTML, skeletonCards, emptyState, errorState } from '/static/js/utils.js';
+import '/static/js/nav.js';
+
+let currentState  = 'all';
+let currentOffset = 0;
+let allLoaded     = [];
+
+async function load(state = 'all', offset = 0, append = false) {
+  const el = document.getElementById('schedule-container');
+  if (!append) el.innerHTML = skeletonCards(6);
+  try {
+    const params = { offset, limit: 25 };
+    if (state !== 'all') params.state = state;
+    const data = await api.get('/matches', params);
+
+    if (!append) allLoaded = data.matches;
+    else allLoaded = [...allLoaded, ...data.matches];
+
+    renderList(allLoaded);
+    document.getElementById('load-more').style.display = data.matches.length === 25 ? 'inline-flex' : 'none';
+  } catch (err) {
+    el.innerHTML = errorState(err.message, () => load(state, offset));
+  }
+}
+
+function renderList(matches) {
+  const q  = document.getElementById('search-input').value.toLowerCase();
+  const filtered = q ? matches.filter(m => m.name?.toLowerCase().includes(q)) : matches;
+  const el = document.getElementById('schedule-container');
+  if (!filtered.length) {
+    el.innerHTML = emptyState('📅', 'No matches found', 'Try a different filter.');
+  } else {
+    el.innerHTML = filtered.map(matchCardHTML).join('');
+  }
+}
+
+window.filter = function(btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentState  = btn.dataset.state;
+  currentOffset = 0;
+  load(currentState, 0);
+};
+
+window.filterByName = function(q) { renderList(allLoaded); };
+
+window.loadMore = function() {
+  currentOffset += 25;
+  load(currentState, currentOffset, true);
+};
+
+load();
+</script>
+</body>
+</html>

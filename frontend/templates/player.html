@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Player — LiveScore</title>
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <style>
+    .player-hero {
+      display:flex; align-items:center; gap:var(--space-5);
+      flex-wrap:wrap;
+    }
+    .player-avatar {
+      width:96px; height:96px; border-radius:50%;
+      background:var(--bg-elevated);
+      display:flex; align-items:center; justify-content:center;
+      font-size:var(--text-3xl); font-weight:var(--weight-black);
+      color:var(--accent); flex-shrink:0; overflow:hidden;
+      border:3px solid var(--border-color);
+    }
+    .player-avatar img { width:100%; height:100%; object-fit:cover; }
+    .stat-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(130px,1fr));
+      gap:var(--space-3);
+    }
+    .stat-box {
+      background:var(--bg-surface); border:1px solid var(--border-color);
+      border-radius:var(--radius-lg); padding:var(--space-4);
+      text-align:center;
+    }
+    .stat-value { font-size:var(--text-2xl); font-weight:var(--weight-black); color:var(--accent); }
+    .stat-label { font-size:var(--text-xs); color:var(--text-muted); margin-top:4px; text-transform:uppercase; letter-spacing:0.5px; }
+    .info-row { display:flex; gap:var(--space-3); flex-wrap:wrap; }
+    .info-pill {
+      background:var(--bg-elevated); border-radius:var(--radius-full);
+      padding:4px 12px; font-size:var(--text-xs); color:var(--text-secondary);
+    }
+  </style>
+</head>
+<body data-page="player">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="container" style="padding-top:var(--space-6)">
+
+      <a href="javascript:history.back()" style="display:inline-flex;align-items:center;gap:4px;color:var(--text-muted);font-size:var(--text-sm);margin-bottom:var(--space-4)">
+        ← Back
+      </a>
+
+      <div id="player-container" aria-live="polite">
+        <!-- Loading skeleton -->
+        <div style="display:flex;align-items:center;gap:var(--space-5);margin-bottom:var(--space-5)">
+          <div class="skeleton" style="width:96px;height:96px;border-radius:50%"></div>
+          <div style="flex:1">
+            <div class="skeleton skeleton-title" style="width:50%"></div>
+            <div class="skeleton skeleton-text" style="width:35%"></div>
+          </div>
+        </div>
+        <div class="stat-grid">
+          ${Array(6).fill('<div class="stat-box skeleton" style="height:80px"></div>').join('')}
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api } from '/static/js/api.js';
+import { errorState } from '/static/js/utils.js';
+import '/static/js/nav.js';
+
+const params   = new URLSearchParams(location.search);
+const playerId = params.get('id');
+
+function initials(name = '') {
+  const w = name.trim().split(/\s+/);
+  return w.length > 1 ? w[0][0] + w[w.length-1][0] : name.slice(0,2);
+}
+
+function statBox(value, label) {
+  return `<div class="stat-box"><div class="stat-value">${value ?? '—'}</div><div class="stat-label">${label}</div></div>`;
+}
+
+function renderStats(stats) {
+  if (!stats) return `<p class="text-muted text-sm">No career stats available.</p>`;
+
+  return Object.entries(stats).map(([format, s]) => `
+    <div style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-base);font-weight:var(--weight-bold);margin-bottom:var(--space-3);text-transform:uppercase;color:var(--accent)">${format}</h3>
+      <div class="stat-grid">
+        ${s.mat  != null ? statBox(s.mat,  'Matches')    : ''}
+        ${s.runs != null ? statBox(s.runs, 'Runs')       : ''}
+        ${s.avg  != null ? statBox(s.avg,  'Avg')        : ''}
+        ${s.sr   != null ? statBox(s.sr,   'Strike Rate'): ''}
+        ${s.wkts != null ? statBox(s.wkts, 'Wickets')    : ''}
+        ${s.bbi  != null ? statBox(s.bbi,  'Best')       : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function load() {
+  const el = document.getElementById('player-container');
+  if (!playerId) { el.innerHTML = errorState('No player ID specified.'); return; }
+
+  try {
+    const p = await api.get(`/players/${playerId}`);
+    document.title = `${p.name} — LiveScore`;
+
+    const avatar = p.photo_url
+      ? `<img src="${p.photo_url}" alt="${p.name}">`
+      : `<span>${initials(p.name)}</span>`;
+
+    el.innerHTML = `
+      <div class="player-hero" style="margin-bottom:var(--space-5)">
+        <div class="player-avatar">${avatar}</div>
+        <div>
+          <h1 style="font-size:var(--text-3xl);font-weight:var(--weight-black)">${p.name}</h1>
+          <div class="info-row" style="margin-top:var(--space-2)">
+            ${p.country       ? `<span class="info-pill">🌍 ${p.country}</span>` : ''}
+            ${p.playing_role  ? `<span class="info-pill">${p.playing_role}</span>` : ''}
+            ${p.batting_style ? `<span class="info-pill">🏏 ${p.batting_style}</span>` : ''}
+            ${p.bowling_style ? `<span class="info-pill">🎳 ${p.bowling_style}</span>` : ''}
+            ${p.date_of_birth ? `<span class="info-pill">🎂 ${p.date_of_birth}</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-body" style="margin-bottom:var(--space-5)">
+        <h2 style="font-size:var(--text-lg);font-weight:var(--weight-bold);margin-bottom:var(--space-4)">Career Stats</h2>
+        ${renderStats(p.stats)}
+      </div>
+    `;
+  } catch (err) {
+    el.innerHTML = errorState(err.message);
+  }
+}
+
+load();
+</script>
+</body>
+</html>

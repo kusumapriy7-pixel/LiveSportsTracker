@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Standings — LiveScore</title>
+  <link rel="stylesheet" href="/static/css/variables.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <style>
+    .standings-table { width:100%; border-collapse:collapse; font-size:var(--text-sm); }
+    .standings-table th {
+      text-align:left; padding:var(--space-2) var(--space-3);
+      color:var(--text-muted); font-size:var(--text-xs);
+      text-transform:uppercase; letter-spacing:0.5px;
+      border-bottom:1px solid var(--border-color);
+      font-weight:var(--weight-semi);
+    }
+    .standings-table th:not(:first-child),
+    .standings-table td:not(:first-child) { text-align:center; }
+    .standings-table td {
+      padding:var(--space-3);
+      border-bottom:1px solid var(--border-color);
+      color:var(--text-secondary);
+    }
+    .standings-table tr:last-child td { border-bottom:none; }
+    .standings-table tbody tr:hover td { background:var(--bg-elevated); }
+    .rank-num {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:28px; height:28px; border-radius:50%;
+      font-weight:var(--weight-bold); font-size:var(--text-xs);
+      background:var(--bg-elevated); color:var(--text-muted);
+    }
+    .rank-num.top3 { background:var(--accent-dim); color:var(--accent); }
+    .series-card { margin-bottom:var(--space-5); }
+    .series-title {
+      font-size:var(--text-base); font-weight:var(--weight-bold);
+      padding:var(--space-4); border-bottom:1px solid var(--border-color);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+  </style>
+</head>
+<body data-page="standings">
+<div class="app-shell">
+  <main class="main-content">
+    <div class="container" style="padding-top:var(--space-6)">
+
+      <div class="page-header">
+        <h1 class="page-title">Standings</h1>
+        <p class="page-subtitle">Series and tournament points tables</p>
+      </div>
+
+      <div id="standings-container" aria-live="polite" aria-label="Standings"></div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+import { api } from '/static/js/api.js';
+import { skeletonCards, emptyState, errorState } from '/static/js/utils.js';
+import '/static/js/nav.js';
+
+async function load() {
+  const el = document.getElementById('standings-container');
+  el.innerHTML = skeletonCards(3);
+
+  try {
+    const data = await api.get('/series', { limit: 15 });
+
+    if (!data.series.length) {
+      el.innerHTML = emptyState('🏆', 'No series found', 'Series data will appear here.');
+      return;
+    }
+
+    el.innerHTML = data.series.map(series => renderSeriesCard(series)).join('');
+
+  } catch (err) {
+    el.innerHTML = errorState(err.message, load);
+  }
+}
+
+function renderSeriesCard(series) {
+  const dateRange = [series.start_date, series.end_date]
+    .filter(Boolean).join(' – ') || 'Dates TBC';
+
+  return `
+    <div class="card series-card">
+      <div class="series-title">
+        <div>
+          <div>${series.name}</div>
+          <div class="text-xs text-muted" style="margin-top:2px">${dateRange}</div>
+        </div>
+        ${series.series_type
+          ? `<span class="badge" style="background:var(--bg-elevated);color:var(--text-muted)">${series.series_type}</span>`
+          : ''}
+      </div>
+      <div id="standings-${series.api_id}">
+        <div style="padding:var(--space-3)">
+          <div class="skeleton skeleton-text" style="width:60%"></div>
+          <div class="skeleton skeleton-text" style="width:80%"></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+load();
+</script>
+</body>
+</html>
